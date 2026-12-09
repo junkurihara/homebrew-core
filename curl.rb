@@ -18,15 +18,6 @@ class Curl < Formula
     url "https://curl.se/download/curl-8.24.0.tar.bz2"
     mirror "https://github.com/curl/curl/releases/download/curl-8_24_0/curl-8.24.0.tar.bz2"
     sha256 "ceb3210eb2fb7b7fe7f461fb128da4eb7e71214717d7418ecfd01149041e7822"
-
-    # # BoringSSL vendored by boring-sys 5.4.0 declares ASN1_STRING_get_length, which clashes
-    # # with curl's static fallback of the same name in lib/vtls/openssl.c.
-    # # Upstream fix: https://github.com/curl/curl/pull/23520
-    # # Remove this patch once curl is bumped to a release containing it (8.24.0 or later).
-    # patch do
-    #   url "https://github.com/curl/curl/commit/dfab21a9454065ddec5422052b1b902f5efc7c46.patch?full_index=1"
-    #   sha256 "30d2a861b6b21beed5f6b6de193ea3baff233377ee8486e80ec8cdc08e573efd"
-    # end
   end
 
   livecheck do
@@ -77,9 +68,12 @@ class Curl < Formula
                       "--package=quiche",
                       "--features=ffi,pkg-config-meta,qlog"
 
+      # Cargo 1.100+ places build script output under build/<pkg>/<hash>/out,
+      # while older Cargo uses build/<pkg>-<hash>/out.
+      boringssl_out_dirs = Pathname.glob("target/release/build/boring-sys{-*,/*}/out")
       # boring-sys 5.x vendors BoringSSL headers under boringssl/include,
       # while boring-sys 4.x uses boringssl/src/include.
-      boringssl_out, boringssl_include = Pathname.glob("target/release/build/boring-sys-*/out").filter_map do |path|
+      boringssl_out, boringssl_include = boringssl_out_dirs.filter_map do |path|
         include_dir = [path/"boringssl/include", path/"boringssl/src/include"].find do |dir|
           (dir/"openssl/ssl.h").exist?
         end
