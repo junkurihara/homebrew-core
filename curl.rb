@@ -40,9 +40,9 @@ class Curl < Formula
   depends_on "brotli"
   depends_on "libidn2"
   depends_on "libnghttp2"
+  depends_on "libpsl"
   depends_on "libssh2"
   depends_on "openldap"
-  depends_on "rtmpdump"
   depends_on "zstd"
 
   uses_from_macos "krb5"
@@ -89,8 +89,9 @@ class Curl < Formula
 
     system "autoreconf", "-fi"
 
+    # brotli and zstd are requested explicitly because curl's configure only consults pkg-config
+    # for them when the options are given, and otherwise silently builds without them.
     args = %W[
-      LDFLAGS=-Wl,-rpath,#{quiche.parent}/target/release
       --with-openssl=#{quiche.parent}/target/release/boringssl
       --with-quiche=#{quiche.parent}/target/release
       --prefix=#{prefix}
@@ -98,16 +99,15 @@ class Curl < Formula
       --disable-debug
       --disable-dependency-tracking
       --disable-silent-rules
+      --with-brotli
+      --with-zstd
       --with-libidn2
-      --with-librtmp
       --with-libssh2
-      --without-libpsl
+      --with-libpsl
       --enable-alt-svc
+      --with-zsh-functions-dir=#{zsh_completion}
+      --with-fish-functions-dir=#{fish_completion}
     ]
-#      --with-secure-transport
-#      --without-ca-bundle
-#      --without-ca-path
-#      --with-ca-fallback
 
     # BoringSSL bundled with boring-sys 5.x needs the C++ runtime to link libssl.a.
     args << if OS.mac?
@@ -116,10 +116,20 @@ class Curl < Formula
       "LIBS=-lstdc++"
     end
 
-    args << if OS.mac?
-      "--with-gssapi"
+    # On macOS, verify against the system trust store via Apple SecTrust instead of a fixed CA
+    # bundle: /etc/ssl/cert.pem (also BoringSSL's fallback store) lacks some newer roots.
+    # Elsewhere, keep configure's CA bundle auto-detection, since BoringSSL's fallback path
+    # (/etc/ssl/cert.pem) does not exist on many Linux distributions.
+    args += if OS.mac?
+      %w[
+        --without-ca-bundle
+        --without-ca-path
+        --with-ca-fallback
+        --with-apple-sectrust
+        --with-gssapi
+      ]
     else
-      "--with-gssapi=#{Formula["krb5"].opt_prefix}"
+      ["--with-gssapi=#{Formula["krb5"].opt_prefix}"]
     end
 
     system "./configure", *args
